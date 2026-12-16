@@ -36,8 +36,38 @@ RAIZ = pathlib.Path(__file__).resolve().parent.parent
 POSTULACIONES = RAIZ / "postulaciones"
 CV = {k: RAIZ / v for k, v in CONFIG["cv"].items()}
 PERFIL = CONFIG["perfil"]
-AJUSTE = CONFIG["ajuste"]
-STACK = re.compile(rf"\b({AJUSTE['stack']})\b", re.I)
+COMPETENCIAS = CONFIG["competencias"]
+EVIDENCIAS = (
+    ("experiencia_directa", 1.0),
+    ("experiencia_transferible", 0.65),
+    ("conocimientos_declarados", 0.45),
+)
+PUESTOS_SOPORTE = re.compile(
+    r"\bhelp[\s-]?desk\b|\bmesa de ayuda\b|\bservice[\s-]?desk\b|"
+    r"\bdesktop support\b|\bit support\b|\btechnical support\b|"
+    r"\bapplication support\b|\bproduct support\b|\bit operations support\b|"
+    r"\bsoporte (?:t[eé]cnico|de aplicaciones|de producto|de operaciones(?: de ti)?)\b",
+    re.I,
+)
+REQUISITO_OBLIGATORIO = re.compile(
+    r"\b(?:requisit\w*\s+(?:excluyent\w*|obligatori\w*)|must[\s-]?have|"
+    r"required|requirements?|mandatory|essential|minimum(?:\s+requirement)?|"
+    r"at least|al menos|m[ií]nimo)\b",
+    re.I,
+)
+ADMINISTRACION_AVANZADA = re.compile(
+    r"\b(?:administraci[oó]n|administration|administer\w*|administrator\w*|administrador\w*|"
+    r"advanced|avanzad\w*)\b",
+    re.I,
+)
+EXPERIENCIA_PROFESIONAL = re.compile(
+    r"\b(?:experience|experiencia|professional|profesional|work(?:ing)?|laboral)\b",
+    re.I,
+)
+ANOS_REQUERIDOS = re.compile(
+    r"\b(\d+)\+?\s*(?:years?|a[nñ]os?)\b|\b(?:at least|minimum|al menos|m[ií]nimo)\s+(\d+)\s*(?:years?|a[nñ]os?)\b",
+    re.I,
+)
 ES = re.compile(r"\b(de|la|el|los|las|que|para|con|buscamos|experiencia|conocimientos|requisitos|postul|sueldo)\b", re.I)
 EN = re.compile(r"\b(the|and|you|we|with|experience|requirements|looking|apply|team|role)\b", re.I)
 MAIL_NO = re.compile(r"^(no-?reply|donotreply|do-not-reply|privacy|legal|abuse|postmaster|webmaster|unsubscribe|news)@", re.I)
@@ -46,13 +76,145 @@ AGREGADORES = ("remoterocketship.com", "remoteok.com", "himalayas.app", "remotiv
                "greenhouse.io", "lever.co", "ashbyhq.com", "workable.com", "manatal.com", "careers-page.com")
 
 
+def _coincide(texto, alias):
+    return bool(re.search(rf"(?<!\w){re.escape(alias)}(?!\w)", texto, re.I))
+
+
+def _analizar_ajuste(extracto, puesto=""):
+    coincidencias = []
+    for grupo, solidez in EVIDENCIAS:
+        for competencia in COMPETENCIAS.get(grupo, []):
+            if any(_coincide(extracto, alias) for alias in competencia["alias"]):
+                coincidencias.append(
+                    (competencia, grupo, competencia.get("solidez", solidez))
+                )
+
+    competencias_distintas = {}
+    responsabilidades_distintas = {}
+    tecnologias_distintas = {}
+    for competencia, _, solidez in coincidencias:
+        nombre = competencia["nombre"]
+        competencias_distintas[nombre] = max(
+            competencias_distintas.get(nombre, 0), solidez
+        )
+        if competencia["tipo"] == "responsabilidad":
+            responsabilidades_distintas[nombre] = max(
+                responsabilidades_distintas.get(nombre, 0), solidez
+            )
+        elif competencia["tipo"] == "herramienta":
+            tecnologias_distintas[nombre] = max(
+                tecnologias_distintas.get(nombre, 0), solidez
+            )
+    puntuacion_responsabilidades = min(
+        45, 15 * sum(responsabilidades_distintas.values())
+    )
+    puntuacion_tecnologias = min(15, 5 * sum(tecnologias_distintas.values()))
+    puntuacion_evidencia = (
+        min(20, 20 * sum(competencias_distintas.values()) / len(competencias_distintas))
+        if competencias_distintas else 0
+    )
+
+    if PUESTOS_SOPORTE.search(puesto):
+        puntuacion_familia = 15
+    else:
+        puntuacion_familia = 0
+
+    requisitos_pendientes = []
+    anos_requeridos = []
+    for clausula in re.split(r"[.;\n]+", extracto):
+        if not REQUISITO_OBLIGATORIO.search(clausula):
+            continue
+
+        if EXPERIENCIA_PROFESIONAL.search(clausula):
+            anos_requeridos.extend(
+                int(grupo_a or grupo_b)
+                for grupo_a, grupo_b in ANOS_REQUERIDOS.findall(clausula)
+            )
+        residuo = REQUISITO_OBLIGATORIO.sub(" ", clausula)
+        residuo = ANOS_REQUERIDOS.sub(" ", residuo)
+        requiere_experiencia = bool(
+            EXPERIENCIA_PROFESIONAL.search(clausula)
+            or ADMINISTRACION_AVANZADA.search(clausula)
+        )
+        experiencia_documentada = set()
+        conocimiento_declarado = set()
+        for grupo, _ in EVIDENCIAS:
+            for competencia in COMPETENCIAS.get(grupo, []):
+                alias_en_clausula = any(
+                    _coincide(clausula, alias) for alias in competencia["alias"]
+                )
+                if not alias_en_clausula:
+                    continue
+                residuo = re.sub(
+                    rf"(?<!\w)(?:{'|'.join(re.escape(a) for a in competencia['alias'])})(?!\w)",
+                    " ",
+                    residuo,
+                    flags=re.I,
+                )
+                acreditada = any(
+                    _coincide(extracto, alias) for alias in competencia["alias"]
+                )
+                if acreditada and grupo in {
+                    "experiencia_directa", "experiencia_transferible"
+                }:
+                    experiencia_documentada.add(competencia["nombre"])
+                elif acreditada and grupo == "conocimientos_declarados":
+                    conocimiento_declarado.add(competencia["nombre"])
+
+        sin_experiencia_profesional = conocimiento_declarado - experiencia_documentada
+        if requiere_experiencia and sin_experiencia_profesional:
+            requisitos_pendientes.append(
+                f"Conocimiento declarado de {', '.join(sorted(sin_experiencia_profesional))}; "
+                "experiencia profesional no documentada."
+            )
+
+        residuo = re.sub(
+            r"\b(?:experience|experiencia|professional|profesional|work(?:ing)?|"
+            r"laboral|administration|administraci[oó]n|administer\w*|administrator\w*|"
+            r"advanced|avanzad\w*|knowledge|conocimientos?|familiarity|familiaridad|basic|"
+            r"b[aá]sicos?|of|with|de|en|the|is|are|al menos|m[ií]nimo)\b",
+            " ",
+            residuo,
+            flags=re.I,
+        )
+        residuo = re.sub(r"[\W\d_]+", " ", residuo).strip()
+        if residuo:
+            requisitos_pendientes.append(
+                f"Experiencia no documentada: {residuo}."
+            )
+
+    anos_comparables = [
+        ano for ano in anos_requeridos if ano <= COMPETENCIAS["anos_soporte"]
+    ]
+    anos_pendientes = [
+        ano for ano in anos_requeridos if ano > COMPETENCIAS["anos_soporte"]
+    ]
+    anos_objetivo = max(anos_comparables, default=0)
+    if anos_objetivo:
+        puntuacion_experiencia = 5 * min(1, COMPETENCIAS["anos_soporte"] / anos_objetivo)
+    elif anos_pendientes:
+        requerido = max(anos_pendientes)
+        puntuacion_experiencia = 5 * COMPETENCIAS["anos_soporte"] / requerido
+        requisitos_pendientes.append(
+            f"Requisito pendiente de verificación: {requerido} años requeridos; "
+            f"el perfil documenta más de {COMPETENCIAS['anos_soporte']} años "
+            f"y {COMPETENCIAS['anos_soporte']} es el piso conservador configurado."
+        )
+    else:
+        puntuacion_experiencia = 5
+    puntuacion = (
+        puntuacion_responsabilidades + puntuacion_evidencia + puntuacion_familia
+        + puntuacion_tecnologias + puntuacion_experiencia
+    )
+    if requisitos_pendientes:
+        puntuacion = min(puntuacion, 74)
+
+    nivel = "alto" if puntuacion >= 75 else "medio" if puntuacion >= 45 else "bajo"
+    return nivel, requisitos_pendientes
+
+
 def ajuste_de(extracto, puesto=""):
-    encontrados = {m.lower() for m in STACK.findall(f"{puesto} {extracto}")}
-    if len(encontrados) >= AJUSTE["alto_desde"]:
-        return "alto"
-    if len(encontrados) >= AJUSTE["medio_desde"]:
-        return "medio"
-    return "bajo"
+    return _analizar_ajuste(extracto, puesto)[0]
 
 
 def idioma_de(texto):
@@ -145,13 +307,25 @@ def main():
     filas = ofertas.leer(ofertas.CSV_DEFECTO)
     nuevas = []
     for c in candidatos:
-        ajuste = ajuste_de(c.get("extracto", ""), c.get("puesto", ""))
+        ajuste, requisitos_pendientes = _analizar_ajuste(
+            c.get("extracto", ""), c.get("puesto", "")
+        )
+        extracto = c.get("extracto", "")
+        notas = extracto[:1500]
+        if requisitos_pendientes:
+            notas += " | Pendiente de verificar: " + "; ".join(requisitos_pendientes)
+        proximo_paso = (
+            "Revisar y postular"
+            if mails_utiles(c.get("emails") or [], c.get("url", ""))
+            else "Aplicar en el link"
+        )
+        if requisitos_pendientes:
+            proximo_paso = "Verificar requisito obligatorio: " + "; ".join(requisitos_pendientes)
         datos = {
             "fuente": c.get("fuente", ""), "empresa": c.get("empresa", ""), "puesto": c.get("puesto", ""),
             "ubicacion": c.get("ubicacion", ""), "modalidad": "Remoto", "url": c.get("url", ""),
             "ajuste": ajuste, "verificacion": "sin_verificar", "fecha_publicacion": c.get("fecha", ""),
-            "notas": c.get("extracto", "")[:1500],
-            "proximo_paso": "Revisar y postular" if mails_utiles(c.get("emails") or [], c.get("url", "")) else "Aplicar en el link",
+            "notas": notas, "proximo_paso": proximo_paso,
         }
         resultado, detalle = ofertas.agregar(filas, datos)
         if resultado == "agregada":
@@ -219,8 +393,25 @@ def main():
 
 
 def autocomprobacion():
-    assert ajuste_de("React TypeScript Node.js NestJS PostgreSQL Docker") == "alto"
-    assert ajuste_de("Buscamos vendedor con auto propio") == "bajo"
+    escala = {"bajo": 0, "medio": 1, "alto": 2}
+    soporte = "Windows Active Directory ServiceNow troubleshooting user support VPN"
+    desarrollo = "React Node.js TypeScript NestJS PostgreSQL Docker"
+    ajuste_soporte = ajuste_de(soporte, "Desktop Support")
+    assert ajuste_soporte == "alto" and escala[ajuste_soporte] > escala[
+        ajuste_de(desarrollo, "Full Stack Developer")
+    ]
+    assert ajuste_de("Windows", "Desktop Support") != "alto"
+    oferta_linux = (
+        "Requisito excluyente: administración avanzada de Linux. "
+        "Responsabilidades: soporte a usuarios, resolución de incidentes, "
+        "gestión de tickets y Active Directory."
+    )
+    ajuste_linux, pendientes_linux = _analizar_ajuste(
+        oferta_linux, "Desktop Support"
+    )
+    assert ajuste_linux == "medio" and any(
+        "linux" in pendiente.lower() for pendiente in pendientes_linux
+    )
     assert idioma_de("Buscamos desarrollador con experiencia en Node") == "es"
     assert idioma_de("We are looking for a developer to join the team") == "en"
     assert mails_utiles(["no-reply@x.com", "jobs@acme.com"]) == ["jobs@acme.com"]

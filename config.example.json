@@ -8,6 +8,34 @@
     "github": "https://github.com/tu-usuario"
   },
 
+  "competencias": {
+    "anos_soporte": 4,
+    "experiencia_directa": [
+      {"nombre": "Soporte a usuarios L1/L2", "tipo": "responsabilidad", "alias": ["soporte a usuarios", "user support", "end-user support"]},
+      {"nombre": "Diagnóstico y resolución de incidentes", "tipo": "responsabilidad", "alias": ["troubleshooting", "troubleshoot", "diagnóstico", "resolución de incidentes", "incident resolution", "incident management", "incidents", "incidentes"]},
+      {"nombre": "Tickets y escalamiento", "tipo": "responsabilidad", "alias": ["tickets", "ticketing", "escalamiento", "escalation", "escalations"]},
+      {"nombre": "Active Directory y gestión de accesos", "tipo": "responsabilidad", "alias": ["active directory", "gestión de accesos", "administración de accesos", "access management", "user access"]},
+      {"nombre": "ServiceNow", "tipo": "herramienta", "alias": ["servicenow"]},
+      {"nombre": "VPN y 2FA", "tipo": "herramienta", "alias": ["vpn", "2fa", "multi-factor authentication", "multifactor authentication", "two-factor authentication", "two factor authentication"]},
+      {"nombre": "Soporte de hardware, software y dispositivos", "tipo": "responsabilidad", "alias": ["soporte de hardware", "hardware support", "soporte de software", "software support", "soporte de dispositivos", "device support", "configuración de dispositivos", "device configuration", "diagnóstico de dispositivos", "device troubleshooting", "notebooks", "laptops", "mobile devices", "dispositivos móviles"]},
+      {"nombre": "BitLocker", "tipo": "herramienta", "alias": ["bitlocker"]},
+      {"nombre": "Soporte de aplicaciones, capacitación y registro de errores", "tipo": "responsabilidad", "alias": ["application support", "soporte de aplicaciones", "user training", "capacitación de usuarios", "error logging", "registro de errores", "bug reporting"]},
+      {"nombre": "Inventario y monitoreo de infraestructura", "tipo": "responsabilidad", "alias": ["inventory", "inventario", "rack monitoring", "monitoreo de racks", "ups", "sensors", "sensores"]}
+    ],
+    "conocimientos_declarados": [
+      {"nombre": "Microsoft 365", "tipo": "herramienta", "alias": ["microsoft 365", "m365", "office 365"]},
+      {"nombre": "Intune", "tipo": "herramienta", "alias": ["intune"]},
+      {"nombre": "InvGate", "tipo": "herramienta", "alias": ["invgate"]},
+      {"nombre": "Windows 10/11", "tipo": "herramienta", "alias": ["windows 10", "windows 11", "windows"]},
+      {"nombre": "DNS y DHCP básicos", "tipo": "herramienta", "alias": ["dns", "dhcp"]},
+      {"nombre": "Familiaridad con Linux y macOS", "tipo": "herramienta", "alias": ["linux", "macos", "mac os"]}
+    ],
+    "experiencia_transferible": [
+      {"nombre": "Migración de sede y tareas operativas de infraestructura", "tipo": "responsabilidad", "alias": ["site migration", "office migration", "migración de sede", "infrastructure operations", "operaciones de infraestructura"]},
+      {"nombre": "Programación y automatización complementarias", "tipo": "complementaria", "solidez": 0.35, "alias": ["programming", "programación", "automation", "automatización", "scripting"]}
+    ]
+  },
+
   "cv": {
     "es": "cv/CV_ES.pdf",
     "en": "cv/CV_EN.pdf"
